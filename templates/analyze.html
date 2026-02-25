@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analyze Student - Combined Clustering</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        .form-container {
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 30px;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        .form-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        .btn {
+            background: #007bff;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            width: 100%;
+        }
+        .btn:hover {
+            background: #0056b3;
+        }
+        .result {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 5px;
+            display: none;
+        }
+        .error {
+            color: #dc3545;
+            padding: 10px;
+            background: #f8d7da;
+            border-radius: 5px;
+            margin-top: 10px;
+            display: none;
+        }
+        .success {
+            color: #155724;
+            padding: 10px;
+            background: #d4edda;
+            border-radius: 5px;
+            margin-top: 10px;
+        }
+        .cluster-info {
+            margin: 10px 0;
+            padding: 15px;
+            border-left: 4px solid #007bff;
+            background: white;
+        }
+        .risk-high {
+            border-left-color: #dc3545;
+        }
+        .risk-normal {
+            border-left-color: #28a745;
+        }
+        nav {
+            background: #333;
+            padding: 1rem;
+            margin-bottom: 2rem;
+        }
+        nav a {
+            color: white;
+            text-decoration: none;
+            margin: 0 15px;
+        }
+        nav a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <nav>
+        <a href="/">Home</a>
+        <a href="/analyze">Analyze</a>
+        <a href="/about">About</a>
+    </nav>
+
+    <div class="form-container">
+        <h1>Student Analysis</h1>
+        <p>Enter student data to predict cluster membership and risk level</p>
+
+        <form id="analyzeForm">
+            <div class="form-group">
+                <label for="attendance_rate">Attendance Rate (0.0 - 1.0):</label>
+                <input type="number" id="attendance_rate" name="attendance_rate" 
+                       min="0" max="1" step="0.01" value="0.85" required>
+            </div>
+
+            <div class="form-group">
+                <label for="engagement_score">Engagement Score (0 - 100):</label>
+                <input type="number" id="engagement_score" name="engagement_score" 
+                       min="0" max="100" step="1" value="75" required>
+            </div>
+
+            <div class="form-group">
+                <label for="assignment_completion">Assignment Completion (0.0 - 1.0):</label>
+                <input type="number" id="assignment_completion" name="assignment_completion" 
+                       min="0" max="1" step="0.01" value="0.90" required>
+            </div>
+
+            <div class="form-group">
+                <label for="test_scores">Test Scores (0 - 100):</label>
+                <input type="number" id="test_scores" name="test_scores" 
+                       min="0" max="100" step="1" value="80" required>
+            </div>
+
+            <div class="form-group">
+                <label for="gpa">GPA (0.0 - 4.0):</label>
+                <input type="number" id="gpa" name="gpa" 
+                       min="0" max="4" step="0.01" value="3.5" required>
+            </div>
+
+            <button type="submit" class="btn">Analyze Student</button>
+        </form>
+
+        <div id="error" class="error"></div>
+        <div id="result" class="result"></div>
+    </div>
+
+    <script>
+        document.getElementById('analyzeForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const errorDiv = document.getElementById('error');
+            const resultDiv = document.getElementById('result');
+            
+            // Hide previous results
+            errorDiv.style.display = 'none';
+            resultDiv.style.display = 'none';
+            
+            // Get form data
+            const formData = {
+                attendance_rate: parseFloat(document.getElementById('attendance_rate').value),
+                engagement_score: parseFloat(document.getElementById('engagement_score').value),
+                assignment_completion: parseFloat(document.getElementById('assignment_completion').value),
+                test_scores: parseFloat(document.getElementById('test_scores').value),
+                gpa: parseFloat(document.getElementById('gpa').value)
+            };
+            
+            try {
+                // FIXED: Changed from '/predict' to '/api/predict'
+                const response = await fetch('/api/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(formData)
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Display results
+                    const riskClass = data.risk_level === 'High' ? 'risk-high' : 'risk-normal';
+                    
+                    resultDiv.innerHTML = `
+                        <h2>Analysis Results</h2>
+                        
+                        <div class="cluster-info">
+                            <h3>K-Means Clustering</h3>
+                            <p><strong>Cluster:</strong> ${data.kmeans_cluster}</p>
+                            <p><strong>Description:</strong> ${data.kmeans_description || 'N/A'}</p>
+                        </div>
+                        
+                        <div class="cluster-info ${riskClass}">
+                            <h3>DBSCAN Clustering</h3>
+                            <p><strong>Cluster:</strong> ${data.dbscan_cluster}</p>
+                            <p><strong>Risk Level:</strong> ${data.risk_level}</p>
+                            ${data.risk_level === 'High' ? 
+                                '<p><em>⚠️ This student shows irregular patterns and may need individual attention.</em></p>' : 
+                                '<p><em>✓ Normal pattern detected.</em></p>'}
+                        </div>
+                        
+                        <div class="cluster-info">
+                            <h3>Input Summary</h3>
+                            <p><strong>Attendance Rate:</strong> ${formData.attendance_rate}</p>
+                            <p><strong>Engagement Score:</strong> ${formData.engagement_score}</p>
+                            <p><strong>Assignment Completion:</strong> ${formData.assignment_completion}</p>
+                            <p><strong>Test Scores:</strong> ${formData.test_scores}</p>
+                            <p><strong>GPA:</strong> ${formData.gpa}</p>
+                        </div>
+                    `;
+                    
+                    resultDiv.style.display = 'block';
+                } else {
+                    throw new Error(data.error || 'Unknown error occurred');
+                }
+                
+            } catch (error) {
+                errorDiv.textContent = `Error: ${error.message}`;
+                errorDiv.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>
